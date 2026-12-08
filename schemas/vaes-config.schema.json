@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaes.velludigital.com/schemas/vaes-config.schema.json",
+  "title": "VAES Control Plane Manifest",
+  "description": "Standard vaes.config.json manifest used by every managed target repository. The VAES VPS runner loads this file to determine how to install, typecheck, test, build, and deploy the target repo.",
+  "type": "object",
+  "required": ["project", "framework", "installCommand", "buildCommand", "deployCommand", "defaultBranch"],
+  "properties": {
+    "project": {
+      "type": "string",
+      "description": "Human-readable project name, e.g. 'vellu-ai-agency' or 'biza-pro'.",
+      "examples": ["vellu-ai-agency", "biza-pro"],
+      "minLength": 1
+    },
+    "framework": {
+      "type": "string",
+      "description": "Target repo framework, determines build/deploy behaviour.",
+      "enum": ["vinext", "opennext", "nextjs", "node"],
+      "examples": ["vinext", "opennext"]
+    },
+    "installCommand": {
+      "type": "string",
+      "description": "Command to install dependencies in the cloned target repo.",
+      "examples": ["npm install", "npm ci"],
+      "default": "npm install"
+    },
+    "typecheckCommand": {
+      "type": "string",
+      "description": "Command to run TypeScript typechecking (mandatory verification gate).",
+      "examples": ["npx tsc --noEmit"],
+      "default": "npx tsc --noEmit"
+    },
+    "testCommand": {
+      "type": "string",
+      "description": "Command to run the test suite (mandatory verification gate, optional if repo has no tests).",
+      "examples": ["npx vitest run", "npx jest", "npx tsc --noEmit"],
+      "default": null
+    },
+    "buildCommand": {
+      "type": "string",
+      "description": "Command to build the target repo for production (mandatory verification gate).",
+      "examples": ["npm run build", "npx wrangler deploy --dry-run", "opennextjs-cloudflare build"],
+      "default": "npm run build"
+    },
+    "deployCommand": {
+      "type": "string",
+      "description": "Command to deploy the target repo. The runner always appends --keep-vars to Cloudflare Wrangler deploys.",
+      "examples": ["npx wrangler deploy --keep-vars", "npx @vinext/cloudflare deploy"],
+      "default": "npx wrangler deploy --keep-vars"
+    },
+    "defaultBranch": {
+      "type": "string",
+      "description": "The branch the runner commits and pushes to.",
+      "examples": ["main", "master"],
+      "default": "main"
+    },
+    "protectedPaths": {
+      "type": "array",
+      "description": "Paths the runner must never modify (e.g. wrangler.jsonc secrets, .env* files).",
+      "items": {
+        "type": "string"
+      },
+      "examples": ["wrangler.jsonc", ".env*", ".env.local", ".env.production"],
+      "default": ["wrangler.jsonc", ".env*"]
+    },
+    "keepVarsOnDeploy": {
+      "type": "boolean",
+      "description": "Whether the runner appends --keep-vars to Wrangler deploys to preserve existing secrets/env vars.",
+      "default": true
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "project": "vellu-ai-agency",
+      "framework": "vinext",
+      "installCommand": "npm install",
+      "typecheckCommand": "npx tsc --noEmit",
+      "testCommand": "npx vitest run",
+      "buildCommand": "npm run build",
+      "deployCommand": "npx wrangler deploy --keep-vars",
+      "defaultBranch": "main",
+      "protectedPaths": ["wrangler.jsonc", ".env*"],
+      "keepVarsOnDeploy": true
+    },
+    {
+      "project": "biza-pro",
+      "framework": "opennext",
+      "installCommand": "npm install",
+      "typecheckCommand": "npx tsc --noEmit",
+      "buildCommand": "npm run build:cf",
+      "deployCommand": "npx wrangler deploy --keep-vars",
+      "defaultBranch": "main",
+      "protectedPaths": ["wrangler.jsonc", ".env*"],
+      "keepVarsOnDeploy": true
+    }
+  ]
+}

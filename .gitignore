@@ -1,0 +1,57 @@
+# dependencies
+node_modules/
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+/test-results/
+
+# next.js
+/apps/web/.next/
+/apps/web/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# agent scratch
+/*.log
+test-output*.txt
+test-output*.log
+build-*.txt
+build-*.log
+install-*.log
+npm-install*.log
+
+# env files (never commit real .env)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+!.env.example
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# docker
+.dockerignore
+
+# runner build output
+/runner/dist

@@ -1,0 +1,37 @@
+# VAES Runner — Docker Compose for Oracle Cloud Free Tier VPS
+#
+# Copy .env.example to .env and fill in real values before starting.
+#   cp runner/.env.example runner/.env
+#
+# Start: docker compose up -d
+# Logs:  docker compose logs -f runner
+
+services:
+  vaes-runner:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.runner
+    container_name: vaes-runner
+    restart: unless-stopped
+    env_file:
+      - ./runner/.env
+    environment:
+      - VAES_WORKSPACE_ROOT=/opt/vaes/workspaces
+      - VAES_PUBLIC_URL=https://vaes.velludigital.com
+      - NODE_ENV=production
+    volumes:
+      - vaes-workspaces:/opt/vaes/workspaces
+      - ./runner/.env:/opt/vaes/runner/.env:ro
+    networks:
+      - vaes-network
+    # Uncomment to limit memory on Oracle Cloud Free Tier ARM shape
+    # mem_limit: 4g
+    # cpus: '2'
+
+volumes:
+  vaes-workspaces:
+    driver: local
+
+networks:
+  vaes-network:
+    driver: bridge

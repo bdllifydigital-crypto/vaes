@@ -1,0 +1,26 @@
+{
+  "name": "@vaes/runner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VAES headless VPS worker (TypeScript + Node 22) for Oracle Cloud Ubuntu",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/src/index.js",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0",
+    "simple-git": "^3.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4.21.0",
+    "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

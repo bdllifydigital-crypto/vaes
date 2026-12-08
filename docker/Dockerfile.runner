@@ -1,0 +1,52 @@
+# VAES Runner — Oracle Cloud Ubuntu VPS
+# Build: docker build -t vaes-runner -f docker/Dockerfile.runner .
+# Run:   docker compose -f docker/docker-compose.yml up -d
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    NODE_VERSION=22 \
+    VAES_WORKSPACE_ROOT=/opt/vaes/workspaces \
+    VAES_PUBLIC_URL=https://vaes.velludigital.com
+
+# System dependencies: Git, curl, ca-certificates, build-essential
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    ca-certificates \
+    build-essential \
+    python3 \
+    make \
+    g++ \
+    openssh-client \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Node 22 via NodeSource
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install OpenCode CLI and Wrangler globally
+RUN npm install -g opencode wrangler
+
+# Persistent workspace volume for cloned target repos
+VOLUME ${VAES_WORKSPACE_ROOT}
+WORKDIR /opt/vaes
+
+# Copy runner source
+COPY runner/package.json runner/package-lock.json* ./
+RUN npm install --omit=dev --no-audit --no-fund
+
+COPY runner/tsconfig.json ./runner/
+COPY runner/src ./runner/src/
+
+# Build the runner (TypeScript)
+RUN npx tsc -p runner/tsconfig.json
+
+# Runner entrypoint expects .env at /opt/vaes/runner/.env
+ENV NODE_ENV=production
+ENV PORT=8080
+
+EXPOSE 8080
+
+CMD ["node", "runner/dist/src/index.js"]
