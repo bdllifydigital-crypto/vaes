@@ -1,11 +1,12 @@
 -- VAES Control Plane Schema — Migration 001
 --
 -- Creates the tables for the VAES control plane and mobile PWA chat UI:
---   vaes_projects, vaes_threads, vaes_messages, vaes_runs, vaes_run_logs
+--   vaes_projects, vaes_threads, vaes_runs, vaes_messages, vaes_run_logs
 --
 -- Strict RLS policies lock every user-scoped table to the authenticated owner
 -- (auth.uid() = user_id). The service_role (Oracle VPS runner) has full access.
 --
+-- Idempotent: safe to re-run on an existing database.
 -- Run this migration against the Supabase project powering vaes.velludigital.com.
 -- Do NOT run against production target-repo databases.
 
@@ -17,7 +18,7 @@ create extension if not exists pgcrypto;
 -- ============================================================================
 -- public.vaes_projects
 -- ============================================================================
-create table public.vaes_projects (
+create table if not exists public.vaes_projects (
   id uuid primary key default gen_random_uuid(),
   slug text unique not null,
   name text not null,
@@ -31,7 +32,7 @@ create table public.vaes_projects (
 -- ============================================================================
 -- public.vaes_threads
 -- ============================================================================
-create table public.vaes_threads (
+create table if not exists public.vaes_threads (
   id uuid primary key default gen_random_uuid(),
   project_id uuid references public.vaes_projects(id) on delete cascade,
   user_id uuid not null,
@@ -42,21 +43,10 @@ create table public.vaes_threads (
 );
 
 -- ============================================================================
--- public.vaes_messages
--- ============================================================================
-create table public.vaes_messages (
-  id uuid primary key default gen_random_uuid(),
-  thread_id uuid references public.vaes_threads(id) on delete cascade,
-  role text check (role in ('user', 'assistant', 'system')) not null,
-  content text not null,
-  run_id uuid references public.vaes_runs(id) on delete set null,
-  created_at timestamptz default now() not null
-);
-
--- ============================================================================
 -- public.vaes_runs
+--   (created BEFORE vaes_messages because vaes_messages.run_id references it)
 -- ============================================================================
-create table public.vaes_runs (
+create table if not exists public.vaes_runs (
   id uuid primary key default gen_random_uuid(),
   thread_id uuid references public.vaes_threads(id) on delete cascade,
   project_id uuid references public.vaes_projects(id) on delete cascade,
@@ -75,9 +65,21 @@ create table public.vaes_runs (
 );
 
 -- ============================================================================
+-- public.vaes_messages
+-- ============================================================================
+create table if not exists public.vaes_messages (
+  id uuid primary key default gen_random_uuid(),
+  thread_id uuid references public.vaes_threads(id) on delete cascade,
+  role text check (role in ('user', 'assistant', 'system')) not null,
+  content text not null,
+  run_id uuid references public.vaes_runs(id) on delete set null,
+  created_at timestamptz default now() not null
+);
+
+-- ============================================================================
 -- public.vaes_run_logs
 -- ============================================================================
-create table public.vaes_run_logs (
+create table if not exists public.vaes_run_logs (
   id bigserial primary key,
   run_id uuid references public.vaes_runs(id) on delete cascade,
   stream text check (stream in ('stdout', 'stderr', 'agent', 'gate')) not null,
@@ -86,22 +88,22 @@ create table public.vaes_run_logs (
 );
 
 -- ============================================================================
--- Indexes
+-- Indexes (idempotent)
 -- ============================================================================
-create index idx_vaes_threads_project_id on public.vaes_threads(project_id);
-create index idx_vaes_threads_user_id on public.vaes_threads(user_id);
-create index idx_vaes_threads_updated_at on public.vaes_threads(updated_at desc);
+create index if not exists idx_vaes_threads_project_id on public.vaes_threads(project_id);
+create index if not exists idx_vaes_threads_user_id on public.vaes_threads(user_id);
+create index if not exists idx_vaes_threads_updated_at on public.vaes_threads(updated_at desc);
 
-create index idx_vaes_messages_thread_id on public.vaes_messages(thread_id);
-create index idx_vaes_messages_created_at on public.vaes_messages(created_at);
+create index if not exists idx_vaes_messages_thread_id on public.vaes_messages(thread_id);
+create index if not exists idx_vaes_messages_created_at on public.vaes_messages(created_at);
 
-create index idx_vaes_runs_thread_id on public.vaes_runs(thread_id);
-create index idx_vaes_runs_project_id on public.vaes_runs(project_id);
-create index idx_vaes_runs_status on public.vaes_runs(status);
-create index idx_vaes_runs_created_at on public.vaes_runs(created_at desc);
+create index if not exists idx_vaes_runs_thread_id on public.vaes_runs(thread_id);
+create index if not exists idx_vaes_runs_project_id on public.vaes_runs(project_id);
+create index if not exists idx_vaes_runs_status on public.vaes_runs(status);
+create index if not exists idx_vaes_runs_created_at on public.vaes_runs(created_at desc);
 
-create index idx_vaes_run_logs_run_id on public.vaes_run_logs(run_id);
-create index idx_vaes_run_logs_created_at on public.vaes_run_logs(created_at);
+create index if not exists idx_vaes_run_logs_run_id on public.vaes_run_logs(run_id);
+create index if not exists idx_vaes_run_logs_created_at on public.vaes_run_logs(created_at);
 
 -- ============================================================================
 -- updated_at trigger for vaes_threads
@@ -116,10 +118,20 @@ begin
 end;
 $$;
 
-create trigger trg_vaes_threads_updated_at
-before update on public.vaes_threads
-for each row
-execute function public.handle_updated_at();
+do $$
+begin
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'trg_vaes_threads_updated_at'
+      and tgrelid = 'public.vaes_threads'::regclass
+  ) then
+    create trigger trg_vaes_threads_updated_at
+    before update on public.vaes_threads
+    for each row
+    execute function public.handle_updated_at();
+  end if;
+end
+$$;
 
 -- ============================================================================
 -- Row Level Security
@@ -129,6 +141,22 @@ alter table public.vaes_threads enable row level security;
 alter table public.vaes_messages enable row level security;
 alter table public.vaes_runs enable row level security;
 alter table public.vaes_run_logs enable row level security;
+
+-- Helper: drop a policy if it exists, so re-runs do not error on duplicates.
+do $$
+begin
+  execute 'drop policy if exists "service_role full access on vaes_projects" on public.vaes_projects';
+  execute 'drop policy if exists "authenticated read own projects via threads" on public.vaes_projects';
+  execute 'drop policy if exists "service_role full access on vaes_threads" on public.vaes_threads';
+  execute 'drop policy if exists "users manage own threads" on public.vaes_threads';
+  execute 'drop policy if exists "service_role full access on vaes_messages" on public.vaes_messages';
+  execute 'drop policy if exists "users manage own messages" on public.vaes_messages';
+  execute 'drop policy if exists "service_role full access on vaes_runs" on public.vaes_runs';
+  execute 'drop policy if exists "users manage own runs" on public.vaes_runs';
+  execute 'drop policy if exists "service_role full access on vaes_run_logs" on public.vaes_run_logs';
+  execute 'drop policy if exists "users read own run logs" on public.vaes_run_logs';
+end
+$$;
 
 -- vaes_projects: service_role full access; authenticated users read own projects
 create policy "service_role full access on vaes_projects"
@@ -243,5 +271,28 @@ create policy "users read own run logs"
 -- ============================================================================
 -- Realtime (optional; enable if Supabase Realtime is provisioned)
 -- ============================================================================
--- alter publication supabase_realtime add table public.vaes_run_logs;
--- alter publication supabase_realtime add table public.vaes_runs;
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and tablename = 'vaes_run_logs'
+      and schemaname = 'public'
+  ) then
+    execute 'alter publication supabase_realtime add table public.vaes_run_logs';
+  end if;
+end
+$$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and tablename = 'vaes_runs'
+      and schemaname = 'public'
+  ) then
+    execute 'alter publication supabase_realtime add table public.vaes_runs';
+  end if;
+end
+$$;
