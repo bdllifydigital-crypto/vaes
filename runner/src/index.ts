@@ -179,21 +179,17 @@ async function ensureWorkspace(slug: string): Promise<void> {
 
 async function cloneOrPull(project: ProjectRecord): Promise<string> {
   const dir = repoDir(project.slug);
-  ensureWorkspace(project.slug);
-  const git = gitFor(dir);
+  await ensureWorkspace(project.slug);
 
   const urlWithAuth = insertAuthIntoUrl(project.repoUrl, GITHUB_TOKEN);
 
   if (!existsSync(join(dir, '.git'))) {
     rmSync(dir, { recursive: true, force: true });
-    await git.clone(urlWithAuth, dir);
-  } else {
-    await git.pull();
-    // Fetch default branch to be safe
-    await git.fetch(['origin', project.defaultBranch]);
+    await simpleGit(WORKSPACE_ROOT).clone(urlWithAuth, dir);
   }
 
-  // Ensure we are on the default branch
+  const git = gitFor(dir);
+  await git.fetch(['origin', project.defaultBranch]);
   await git.checkout(project.defaultBranch);
   await git.pull('origin', project.defaultBranch);
 
@@ -701,6 +697,7 @@ async function main(): Promise<void> {
 }
 
 void main();
+
 
 
 

@@ -497,9 +497,13 @@ export function Chat({ user }: ChatProps) {
             className="max-w-3xl mx-auto rounded-3xl bg-[#1e1f20] border border-[#2f3033] focus-within:border-[#4c4f54] px-4 py-3 shadow-lg"
           >
             <textarea
-              rows={1}
+              rows={3}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                e.target.style.height = 'auto';
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 220)}px`;
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
@@ -511,7 +515,7 @@ export function Chat({ user }: ChatProps) {
                   ? 'Describe an engineering task for VAES to code, test, and push…'
                   : 'Ask VAES a question…'
               }
-              className="w-full resize-none bg-transparent text-sm text-[#e3e3e3] placeholder-[#9aa0a6] focus:outline-none"
+              className="w-full min-h-[72px] max-h-[220px] overflow-y-auto resize-y bg-transparent text-sm leading-relaxed text-[#e3e3e3] placeholder-[#9aa0a6] focus:outline-none"
             />
             <div className="mt-2 flex items-center justify-between">
               <div className="inline-flex rounded-full bg-[#131314] p-0.5 border border-[#2f3033]">
@@ -568,6 +572,7 @@ export function Chat({ user }: ChatProps) {
     </div>
   );
 }
+
 
 
 
