@@ -1,0 +1,44 @@
+{
+  "taskId": "task-001",
+  "title": "Audit, Complete, and Validate 11-Agent VAES Workforce",
+  "objective": "Audit repository state, install all 11 OpenCode agent definitions in .opencode/agents/, initialize .vaes/ task and memory system, wire --agent vaes-chief-of-staff into the runner, and validate delegation and permissions.",
+  "scope": [
+    ".opencode/agents/",
+    ".vaes/",
+    "AGENTS-ARCHITECTURE.md",
+    "opencode.json",
+    "runner/src/index.ts"
+  ],
+  "assignedAgent": "vaes-chief-of-staff",
+  "status": "COMPLETED",
+  "priority": "critical",
+  "createdAt": "2026-12-11T13:47:00Z",
+  "updatedAt": "2026-12-11T14:30:00Z",
+  "createdBy": "vaes-chief-of-staff",
+  "dependencies": [],
+  "acceptanceCriteria": [
+    "All 11 agent markdown definitions exist in .opencode/agents/ and register in opencode debug agents",
+    "vaes-chief-of-staff has task delegation access to all 10 specialist IDs and edit/bash denied",
+    "independent-reviewer is strictly read-only (edit/write/bash/task denied) and callable at runtime",
+    ".vaes/tasks/, .vaes/memory/, .vaes/reports/, and .vaes/VAES-USAGE.md are initialized",
+    "runner/src/index.ts invokes opencode with --agent vaes-chief-of-staff --auto --format default and passes npm run typecheck",
+    "No direct pushes to main, no production deployments, and no production DB mutations"
+  ],
+  "evidence": [
+    "opencode debug agents confirmed all 11 VAES agent IDs registered",
+    "Live delegation executed from vaes-chief-of-staff to technology-architect, security-engineer, devops-engineer, and independent-reviewer",
+    "npm run typecheck passed with 0 errors in both /runner and /apps/web"
+  ],
+  "testResults": [
+    "opencode debug agents -> 11/11 VAES agents registered",
+    "runner: npm run typecheck -> 0 errors",
+    "apps/web: npm run typecheck -> 0 errors"
+  ],
+  "reviewStatus": "passed",
+  "reviewerFindings": [],
+  "blocker": null,
+  "outstandingIssues": [
+    "Sync standards/skills/ with updated frontmatter schemas from .opencode/agents/ if reused in future repos",
+    "Seed .opencode/agents/ in runner/src/bootstrap.ts for newly bootstrapped target repositories"
+  ]
+}

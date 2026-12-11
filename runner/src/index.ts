@@ -255,13 +255,12 @@ async function runOpenCodeHeadless(
 
   const args = [
     'run',
-    '--dir',
-    dir,
-    '--prompt',
+    '--agent',
+    'vaes-chief-of-staff',
+    '--auto',
+    '--format',
+    'default',
     fullPrompt,
-    '--headless',
-    '--output-format',
-    'text',
   ];
 
   return runCommand('opencode', args, dir, runId, 'agent');
@@ -682,4 +681,6 @@ async function main(): Promise<void> {
 }
 
 void main();
+
+
 
