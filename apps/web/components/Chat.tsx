@@ -18,6 +18,11 @@ interface ChatProps {
   user: { id: string; email?: string };
 }
 
+const ACTIVE_RUN_STATUSES = new Set(['queued', 'cloning', 'coding', 'verifying', 'pushing', 'deploying']);
+function isRunActive(status?: string | null): boolean {
+  return Boolean(status && ACTIVE_RUN_STATUSES.has(status));
+}
+
 export function Chat({ user }: ChatProps) {
   const supabase = React.useMemo(() => getSupabaseBrowserClient(), []);
   const [sidebarOpen, setSidebarOpen] = React.useState(true);
@@ -198,7 +203,7 @@ export function Chat({ user }: ChatProps) {
   }, [activeRun, supabase]);
 
   React.useEffect(() => {
-    if (!activeRun || (activeRun.status !== 'queued' && activeRun.status !== 'running')) {
+    if (!activeRun || !isRunActive(activeRun.status)) {
       setStalledSeconds(0);
       return;
     }
@@ -224,13 +229,12 @@ export function Chat({ user }: ChatProps) {
   const isRunning =
     sending ||
     waitingChatReply ||
-    activeRun?.status === 'queued' ||
-    activeRun?.status === 'running';
+    isRunActive(activeRun?.status);
 
   const handleStop = async () => {
     setWaitingChatReply(false);
     setSending(false);
-    if (activeRun && (activeRun.status === 'queued' || activeRun.status === 'running')) {
+    if (activeRun && isRunActive(activeRun.status)) {
       const { data } = await supabase
         .from('vaes_runs')
         .update({
@@ -552,7 +556,7 @@ export function Chat({ user }: ChatProps) {
                   </button>
                 </div>
 
-                {stalledSeconds >= 60 && (activeRun.status === 'queued' || activeRun.status === 'running') && (
+                {stalledSeconds >= 60 && isRunActive(activeRun.status) && (
                   <div className="mt-3 rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs text-amber-300 flex items-center justify-between">
                     <span>⚠️ No log activity for {stalledSeconds}s — runner may be installing heavy packages or stalled.</span>
                     <button
@@ -690,6 +694,7 @@ export function Chat({ user }: ChatProps) {
     </div>
   );
 }
+
 
 
 
