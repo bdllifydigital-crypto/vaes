@@ -90,7 +90,16 @@ export function Chat({ user }: ChatProps) {
           .limit(1),
       ]);
 
-      if (msgData) setMessages(msgData as VaesMessage[]);
+      if (msgData && msgData.length > 0) {
+        setMessages((prev) => {
+          const map = new Map<string, VaesMessage>();
+          for (const m of prev) map.set(m.id, m);
+          for (const m of msgData as VaesMessage[]) map.set(m.id, m);
+          return Array.from(map.values()).sort(
+            (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+          );
+        });
+      }
       const latestRun = runData && runData.length > 0 ? (runData[0] as VaesRun) : null;
       setActiveRun(latestRun);
 
@@ -191,6 +200,7 @@ export function Chat({ user }: ChatProps) {
 
     try {
       let threadId = activeThreadId;
+      let createdNewThread: VaesThread | null = null;
 
       if (!threadId) {
         const { data: newThread, error: threadErr } = await supabase
@@ -206,8 +216,7 @@ export function Chat({ user }: ChatProps) {
 
         if (threadErr || !newThread) throw new Error(threadErr?.message || 'Failed to create thread');
         threadId = newThread.id;
-        setActiveThreadId(threadId);
-        setThreads((prev) => [newThread as VaesThread, ...prev]);
+        createdNewThread = newThread as VaesThread;
       } else {
         await supabase
           .from('vaes_threads')
@@ -248,6 +257,11 @@ export function Chat({ user }: ChatProps) {
 
       if (msgErr || !insertedMsg) throw new Error(msgErr?.message || 'Failed to save message');
       setMessages((prev) => (prev.some((m) => m.id === insertedMsg.id) ? prev : [...prev, insertedMsg as VaesMessage]));
+
+      if (createdNewThread) {
+        setActiveThreadId(threadId);
+        setThreads((prev) => [createdNewThread!, ...prev]);
+      }
     } catch (err: any) {
       setStatusError(err?.message || 'Unexpected error dispatching request.');
     } finally {
@@ -554,6 +568,7 @@ export function Chat({ user }: ChatProps) {
     </div>
   );
 }
+
 
 
 
