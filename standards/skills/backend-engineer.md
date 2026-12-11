@@ -10,6 +10,7 @@ tools:
   write: true
   bash: false
 permission:
+  task: deny
   edit: ask
   write: ask
   bash: deny
@@ -56,3 +57,4 @@ Every report must include, in order:
 - Preserve multi-tenant isolation; a user must never access another user's data.
 - Validate all external inputs.
 - Shell commands and potentially destructive operations require appropriate approval.
+

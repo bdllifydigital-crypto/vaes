@@ -10,6 +10,7 @@ tools:
   write: true
   bash: false
 permission:
+  task: deny
   edit: ask
   write: ask
   bash: deny
@@ -62,3 +63,4 @@ Every report must include, in order:
 - Never execute production migrations without explicit user approval.
 - Preserve RLS and tenant isolation as security boundaries.
 - Do not expose secret values or credentials in reports.
+

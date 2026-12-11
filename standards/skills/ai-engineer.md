@@ -10,6 +10,7 @@ tools:
   write: true
   bash: false
 permission:
+  task: deny
   edit: ask
   write: ask
   bash: deny
@@ -57,3 +58,4 @@ Every report must include, in order:
 - Validate AI output before use as authoritative data.
 - Never expose secret values (API keys, service-role keys, OAuth credentials) in reports.
 - Shell commands and potentially destructive operations require appropriate approval.
+

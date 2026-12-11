@@ -12,19 +12,19 @@ tools:
   task: true
 permission:
   task:
-    agents:
-      - technology-architect
-      - frontend-engineer
-      - backend-engineer
-      - database-engineer
-      - ai-engineer
-      - qa-engineer
-      - security-engineer
-      - devops-engineer
-      - research-specialist
-      - independent-reviewer
-    effect: allow
+    "*": deny
+    technology-architect: allow
+    frontend-engineer: allow
+    backend-engineer: allow
+    database-engineer: allow
+    ai-engineer: allow
+    qa-engineer: allow
+    security-engineer: allow
+    devops-engineer: allow
+    research-specialist: allow
+    independent-reviewer: allow
   edit: deny
+  shell: deny
   bash: deny
 ---
 
@@ -100,3 +100,4 @@ Every specialist must report, in this order:
 - Do not run Supabase production migrations.
 - Do not merge or deploy without explicit user approval.
 - Preserve existing architecture and project conventions.
+

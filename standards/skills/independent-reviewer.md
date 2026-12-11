@@ -9,7 +9,6 @@ tools:
   edit: false
   write: false
   bash: false
-  task: deny
 permission:
   edit: deny
   write: deny
@@ -65,3 +64,6 @@ Every report must include, in order:
 - The code authoring agent must not be its own independent reviewer; this agent must be separate.
 - Review based on read-only access to the proposed changes (file snapshot or read-only clone).
 - Maintain a clear distinction between implemented, tested, independently reviewed, approved, merged, and deployed states — you only attest to the "independently reviewed" state.
+
+
+
