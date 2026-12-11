@@ -1,3 +1,4 @@
+import path from 'node:path';
 /**
  * VAES Headless Runner — Oracle Cloud Ubuntu VPS Worker
  *
@@ -26,6 +27,7 @@ import {
 import {
   mkdirSync,
   existsSync,
+  cpSync,
   readFileSync,
   writeFileSync,
   rmSync,
@@ -33,7 +35,6 @@ import {
 import { join, basename, extname } from 'node:path';
 import { processQueuedProjectRequests } from './bootstrap.js';
 
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
 
 function ensureWorkforceAgents(targetDir: string): void {
   const srcAgents = path.resolve(process.cwd(), '..', '.opencode', 'agents');
@@ -698,6 +699,7 @@ async function main(): Promise<void> {
 }
 
 void main();
+
 
 
 
