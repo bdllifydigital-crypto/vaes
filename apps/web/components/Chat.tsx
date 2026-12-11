@@ -33,6 +33,7 @@ export function Chat({ user }: ChatProps) {
   const [newProjectOpen, setNewProjectOpen] = React.useState(false);
   const [input, setInput] = React.useState('');
   const [sending, setSending] = React.useState(false);
+  const [waitingChatReply, setWaitingChatReply] = React.useState(false);
   const [statusError, setStatusError] = React.useState<string | null>(null);
   const [stalledSeconds, setStalledSeconds] = React.useState<number>(0);
   const lastActivityRef = React.useRef<number>(Date.now());
@@ -148,6 +149,9 @@ export function Chat({ user }: ChatProps) {
         (payload: { new: unknown }) => {
           const incoming = payload.new as VaesMessage;
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+          if (incoming.role === 'assistant') {
+            setWaitingChatReply(false);
+          }
         },
       )
       .subscribe();
@@ -217,7 +221,32 @@ export function Chat({ user }: ChatProps) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, activeRun]);
 
+  const isRunning =
+    sending ||
+    waitingChatReply ||
+    activeRun?.status === 'queued' ||
+    activeRun?.status === 'running';
+
+  const handleStop = async () => {
+    setWaitingChatReply(false);
+    setSending(false);
+    if (activeRun && (activeRun.status === 'queued' || activeRun.status === 'running')) {
+      const { data } = await supabase
+        .from('vaes_runs')
+        .update({
+          status: 'cancelled',
+          error_summary: 'Stopped by user.',
+          finished_at: new Date().toISOString(),
+        })
+        .eq('id', activeRun.id)
+        .select()
+        .single();
+      if (data) setActiveRun(data as VaesRun);
+    }
+  };
+
   const handleNewChat = () => {
+    setWaitingChatReply(false);
     setActiveThreadId(null);
     setMessages([]);
     setActiveRun(null);
@@ -316,6 +345,10 @@ export function Chat({ user }: ChatProps) {
 
       if (msgErr || !insertedMsg) throw new Error(msgErr?.message || 'Failed to save message');
       setMessages((prev) => (prev.some((m) => m.id === insertedMsg.id) ? prev : [...prev, insertedMsg as VaesMessage]));
+
+      if (mode === 'chat') {
+        setWaitingChatReply(true);
+      }
 
       if (createdNewThread) {
         setActiveThreadId(threadId);
@@ -579,7 +612,7 @@ export function Chat({ user }: ChatProps) {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  handleSend(e);
+                  if (!isRunning) handleSend(e);
                 }
               }}
               placeholder={
@@ -615,16 +648,29 @@ export function Chat({ user }: ChatProps) {
                 </button>
               </div>
 
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                className="rounded-full bg-[#a8c7fa] p-2 text-[#062e6f] hover:bg-[#d3e3fd] disabled:opacity-40 transition"
-                aria-label="Send prompt"
-              >
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
-              </button>
+              {isRunning ? (
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-500/40 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/30 transition"
+                  title="Stop running task"
+                  aria-label="Stop running task"
+                >
+                  <span className="h-2.5 w-2.5 rounded-xs bg-rose-400 animate-pulse" />
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  className="rounded-full bg-[#a8c7fa] p-2 text-[#062e6f] hover:bg-[#d3e3fd] disabled:opacity-40 transition"
+                  aria-label="Send prompt"
+                >
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 12h14M12 5l7 7-7 7" />
+                  </svg>
+                </button>
+              )}
             </div>
           </form>
         </footer>
@@ -644,6 +690,7 @@ export function Chat({ user }: ChatProps) {
     </div>
   );
 }
+
 
 
 
