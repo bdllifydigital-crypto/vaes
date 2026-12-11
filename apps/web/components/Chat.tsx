@@ -34,6 +34,28 @@ export function Chat({ user }: ChatProps) {
   const [input, setInput] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const [statusError, setStatusError] = React.useState<string | null>(null);
+  const [stalledSeconds, setStalledSeconds] = React.useState<number>(0);
+  const lastActivityRef = React.useRef<number>(Date.now());
+  const alertedRunRef = React.useRef<string | null>(null);
+
+  const triggerAlert = React.useCallback((title: string, body: string) => {
+    try {
+      const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    } catch {}
+
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      new Notification(title, { body });
+    }
+  }, []);
   const bottomRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
@@ -143,13 +165,24 @@ export function Chat({ user }: ChatProps) {
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'vaes_runs', filter: `id=eq.${activeRun.id}` },
         (payload: { new: unknown }) => {
-          setActiveRun(payload.new as VaesRun);
+          const updated = payload.new as VaesRun;
+          lastActivityRef.current = Date.now();
+          setStalledSeconds(0);
+          setActiveRun(updated);
+          if (updated.status === 'failed' || updated.status === 'completed') {
+            triggerAlert(
+              `VAES Run ${updated.status.toUpperCase()}`,
+              updated.error_summary || `Run #${updated.id.slice(0, 8)} finished with status: ${updated.status}`,
+            );
+          }
         },
       )
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'vaes_run_logs', filter: `run_id=eq.${activeRun.id}` },
         (payload: { new: unknown }) => {
+          lastActivityRef.current = Date.now();
+          setStalledSeconds(0);
           setLogs((prev) => [...prev, payload.new as VaesRunLog]);
         },
       )
@@ -159,6 +192,26 @@ export function Chat({ user }: ChatProps) {
       supabase.removeChannel(channel);
     };
   }, [activeRun, supabase]);
+
+  React.useEffect(() => {
+    if (!activeRun || (activeRun.status !== 'queued' && activeRun.status !== 'running')) {
+      setStalledSeconds(0);
+      return;
+    }
+    lastActivityRef.current = Date.now();
+    const timer = setInterval(() => {
+      const idle = Math.floor((Date.now() - lastActivityRef.current) / 1000);
+      setStalledSeconds(idle);
+      if (idle >= 90 && alertedRunRef.current !== activeRun.id) {
+        alertedRunRef.current = activeRun.id;
+        triggerAlert(
+          'VAES Run May Be Stuck',
+          `Run #${activeRun.id.slice(0, 8)} has emitted no logs for ${idle}s. Check Live logs or VPS memory.`,
+        );
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [activeRun, triggerAlert]);
 
   React.useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -195,6 +248,12 @@ export function Chat({ user }: ChatProps) {
     }
 
     setStatusError(null);
+    setStalledSeconds(0);
+    lastActivityRef.current = Date.now();
+    alertedRunRef.current = null;
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
     setSending(true);
     setInput('');
 
@@ -460,6 +519,19 @@ export function Chat({ user }: ChatProps) {
                   </button>
                 </div>
 
+                {stalledSeconds >= 60 && (activeRun.status === 'queued' || activeRun.status === 'running') && (
+                  <div className="mt-3 rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs text-amber-300 flex items-center justify-between">
+                    <span>⚠️ No log activity for {stalledSeconds}s — runner may be installing heavy packages or stalled.</span>
+                    <button
+                      type="button"
+                      onClick={() => setLogsOpen(true)}
+                      className="underline font-medium ml-2"
+                    >
+                      Inspect logs
+                    </button>
+                  </div>
+                )}
+
                 {(activeRun.commit_hash || activeRun.deploy_url || activeRun.error_summary) && (
                   <div className="mt-3 pt-3 border-t border-[#2f3033] flex flex-wrap items-center gap-3 text-xs">
                     {activeRun.commit_hash && <CommitBadge commitHash={activeRun.commit_hash} />}
@@ -572,6 +644,7 @@ export function Chat({ user }: ChatProps) {
     </div>
   );
 }
+
 
 
 
