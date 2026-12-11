@@ -108,6 +108,24 @@ export function Chat({ user }: ChatProps) {
   }, [activeThreadId, supabase]);
 
   React.useEffect(() => {
+    if (!activeThreadId) return;
+    const msgChannel = supabase
+      .channel(`thread-msgs-${activeThreadId}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'vaes_messages', filter: `thread_id=eq.${activeThreadId}` },
+        (payload: { new: unknown }) => {
+          const incoming = payload.new as VaesMessage;
+          setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+        },
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(msgChannel);
+    };
+  }, [activeThreadId, supabase]);
+
+  React.useEffect(() => {
     if (!activeRun) return;
 
     const channel = supabase
@@ -229,7 +247,7 @@ export function Chat({ user }: ChatProps) {
         .single();
 
       if (msgErr || !insertedMsg) throw new Error(msgErr?.message || 'Failed to save message');
-      setMessages((prev) => [...prev, insertedMsg as VaesMessage]);
+      setMessages((prev) => (prev.some((m) => m.id === insertedMsg.id) ? prev : [...prev, insertedMsg as VaesMessage]));
     } catch (err: any) {
       setStatusError(err?.message || 'Unexpected error dispatching request.');
     } finally {
@@ -536,5 +554,6 @@ export function Chat({ user }: ChatProps) {
     </div>
   );
 }
+
 
 
