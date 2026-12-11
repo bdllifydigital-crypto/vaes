@@ -34,6 +34,7 @@ import {
 } from 'node:fs';
 import { join, basename, extname } from 'node:path';
 import { processQueuedProjectRequests } from './bootstrap.js';
+import { processPendingChatMessages } from './chat.js';
 
 
 function ensureWorkforceAgents(targetDir: string): void {
@@ -679,6 +680,7 @@ async function main(): Promise<void> {
   while (running) {
     try {
       await processQueuedProjectRequests(supabase, GITHUB_TOKEN);
+      await processPendingChatMessages(supabase);
       const runs = await fetchQueuedRuns();
       if (runs.length === 0) {
         await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
@@ -699,6 +701,7 @@ async function main(): Promise<void> {
 }
 
 void main();
+
 
 
 

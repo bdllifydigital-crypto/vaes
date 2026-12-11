@@ -39,6 +39,9 @@ RUN npm install --no-audit --no-fund
 
 COPY runner/tsconfig.json ./runner/
 COPY runner/src ./runner/src/
+COPY .opencode ./.opencode/
+COPY opencode.json AGENTS-ARCHITECTURE.md ./
+RUN mkdir -p /root/.config/opencode/agents && cp -r .opencode/agents/* /root/.config/opencode/agents/
 
 # Build the runner (TypeScript)
 RUN npx tsc -p runner/tsconfig.json && npm prune --omit=dev
@@ -50,3 +53,4 @@ ENV PORT=8080
 EXPOSE 8080
 
 CMD ["node", "runner/dist/index.js"]
+
