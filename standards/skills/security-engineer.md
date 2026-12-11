@@ -10,6 +10,7 @@ tools:
   write: false
   bash: false
 permission:
+  task: deny
   edit: deny
   write: deny
   bash: deny
@@ -55,3 +56,4 @@ Every report must include, in order:
 - Treat database policies and tenant isolation as security boundaries.
 - Never commit or reveal secrets.
 - Validate external inputs; do not bypass authentication or authorisation for convenience.
+

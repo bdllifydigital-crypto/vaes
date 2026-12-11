@@ -10,6 +10,7 @@ tools:
   write: true
   bash: false
 permission:
+  task: deny
   edit: ask
   write: ask
   bash: deny
@@ -55,3 +56,4 @@ Every report must include, in order:
 - Preserve authentication, authorisation, and tenant isolation in any frontend change.
 - Do not overwrite or discard existing user changes.
 - Shell commands and potentially destructive operations require appropriate approval.
+

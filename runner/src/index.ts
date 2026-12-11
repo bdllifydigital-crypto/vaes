@@ -33,6 +33,22 @@ import {
 import { join, basename, extname } from 'node:path';
 import { processQueuedProjectRequests } from './bootstrap.js';
 
+import { cpSync, existsSync, mkdirSync } from 'node:fs';
+
+function ensureWorkforceAgents(targetDir: string): void {
+  const srcAgents = path.resolve(process.cwd(), '..', '.opencode', 'agents');
+  const destAgents = path.join(targetDir, '.opencode', 'agents');
+  if (existsSync(srcAgents) && !existsSync(destAgents)) {
+    mkdirSync(destAgents, { recursive: true });
+    cpSync(srcAgents, destAgents, { recursive: true });
+  }
+  const srcArch = path.resolve(process.cwd(), '..', 'AGENTS-ARCHITECTURE.md');
+  const destArch = path.join(targetDir, 'AGENTS-ARCHITECTURE.md');
+  if (existsSync(srcArch) && !existsSync(destArch)) {
+    cpSync(srcArch, destArch);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -253,15 +269,15 @@ async function runOpenCodeHeadless(
   const standardsPrompt = buildStandardsPrompt(config);
   const fullPrompt = `${standardsPrompt}\n\nTARGET REPO: ${dir}\n\nOBJECTIVE:\n${prompt}`;
 
+  ensureWorkforceAgents(dir);
   const args = [
     'run',
-    '--dir',
-    dir,
-    '--prompt',
+    '--agent',
+    'vaes-chief-of-staff',
+    '--auto',
+    '--format',
+    'default',
     fullPrompt,
-    '--headless',
-    '--output-format',
-    'text',
   ];
 
   return runCommand('opencode', args, dir, runId, 'agent');
@@ -682,4 +698,7 @@ async function main(): Promise<void> {
 }
 
 void main();
+
+
+
 

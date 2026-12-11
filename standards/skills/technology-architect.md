@@ -10,6 +10,7 @@ tools:
   write: false
   bash: false
 permission:
+  task: deny
   edit: deny
   write: deny
   bash: deny
@@ -55,3 +56,4 @@ Every report must include, in order:
 - Preserve existing architecture and project conventions.
 - Maintain strict tenant isolation.
 - Report risks honestly; do not overstate confidence.
+

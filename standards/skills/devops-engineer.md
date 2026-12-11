@@ -10,6 +10,7 @@ tools:
   write: false
   bash: false
 permission:
+  task: deny
   edit: deny
   write: deny
   bash: deny
@@ -54,3 +55,4 @@ Every report must include, in order:
 - Production deployment occurs only via approved pipeline; agents cannot deploy directly.
 - Do not expose production secrets or runtime variable values in reports.
 - Preserve existing CI/CD and deployment conventions.
+

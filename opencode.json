@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "vaes-chief-of-staff",
+  "instructions": [
+    "AGENTS.md",
+    "AGENTS-ARCHITECTURE.md",
+    ".vaes/memory/architecture.md",
+    ".vaes/memory/conventions.md"
+  ]
+}

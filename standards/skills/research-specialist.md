@@ -10,6 +10,7 @@ tools:
   edit: false
   bash: false
 permission:
+  task: deny
   edit: deny
   write: deny
   bash: deny
@@ -55,3 +56,4 @@ Every report must include, in order:
 - Distinguish verified facts from assumptions; label estimates as estimates.
 - Cite sources for factual claims.
 - Do not expose production secrets or credentials.
+

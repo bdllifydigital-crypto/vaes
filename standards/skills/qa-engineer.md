@@ -8,8 +8,9 @@ tools:
   glob: true
   edit: false
   write: true
-  bash: false
+  bash: true
 permission:
+  task: deny
   edit: deny
   write: ask
   bash: ask
@@ -59,3 +60,5 @@ Every report must include, in order:
 - Report failures honestly; a failed test is a finding, not something to hide by altering implementation.
 - Require test output and file/commit references as evidence.
 - Do not expose production secrets in test output or reports.
+
+
