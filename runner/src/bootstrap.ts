@@ -53,7 +53,7 @@ function buildStarterManifest(slug: string, framework: ProjectRequestRow['framew
   return {
     project: slug,
     framework,
-    installCommand: 'npm install',
+    installCommand: 'npm install --prefer-offline --no-audit --no-fund',
     typecheckCommand: 'npx tsc --noEmit',
     buildCommand: 'npm run build',
     deployCommand: isNode ? 'echo "Node service built"' : 'npx wrangler deploy --keep-vars',
@@ -111,63 +111,148 @@ export async function processQueuedProjectRequests(
         'chore(vaes): initialize vaes.config.json manifest',
       );
 
-      await putRepoFile(
-        githubToken,
-        owner,
-        repo.name,
-        'package.json',
-        JSON.stringify(
-          {
-            name: req.slug,
-            version: '0.1.0',
-            private: true,
-            scripts: {
-              build: 'tsc',
-              typecheck: 'tsc --noEmit',
+      if (req.framework === 'vinext') {
+        await putRepoFile(
+          githubToken,
+          owner,
+          repo.name,
+          'package.json',
+          JSON.stringify(
+            {
+              name: req.slug,
+              version: '0.1.0',
+              private: true,
+              scripts: {
+                dev: 'vinext dev',
+                build: 'vinext build',
+                start: 'vinext start',
+                typecheck: 'tsc --noEmit',
+              },
+              dependencies: {
+                next: '^15.2.0',
+                react: '^19.0.0',
+                'react-dom': '^19.0.0',
+                vinext: 'latest',
+                vite: '^6.0.0',
+                '@supabase/supabase-js': '^2.49.0',
+                '@supabase/ssr': '^0.5.2',
+                'lucide-react': '^0.475.0',
+              },
+              devDependencies: {
+                tailwindcss: '^4.0.0',
+                '@tailwindcss/postcss': '^4.0.0',
+                postcss: '^8.5.0',
+                typescript: '^5.7.0',
+                '@types/node': '^22.0.0',
+                '@types/react': '^19.0.0',
+                '@types/react-dom': '^19.0.0',
+              },
             },
-            devDependencies: {
-              typescript: '^5.7.0',
-              '@types/node': '^22.0.0',
-            },
-          },
-          null,
-          2,
-        ) + '\n',
-        'chore(vaes): add starter package.json',
-      );
+            null,
+            2,
+          ) + '\n',
+          'chore(vaes): add vinext starter package.json',
+        );
 
-      await putRepoFile(
-        githubToken,
-        owner,
-        repo.name,
-        'tsconfig.json',
-        JSON.stringify(
-          {
-            compilerOptions: {
-              target: 'ES2022',
-              module: 'NodeNext',
-              moduleResolution: 'NodeNext',
-              outDir: 'dist',
-              rootDir: 'src',
-              strict: true,
-              skipLibCheck: true,
-            },
-            include: ['src/**/*'],
-          },
-          null,
-          2,
-        ) + '\n',
-        'chore(vaes): add starter tsconfig.json',
-      );
+        await putRepoFile(
+          githubToken,
+          owner,
+          repo.name,
+          'vite.config.ts',
+          `import { defineConfig } from 'vite';\nimport vinext from 'vinext';\n\nexport default defineConfig({\n  plugins: [vinext()],\n});\n`,
+          'chore(vaes): add vinext vite.config.ts',
+        );
 
-      await putRepoFile(
-        githubToken,
-        owner,
-        repo.name,
-        'src/index.ts',
-        `export const project = '${req.slug}';\n`,
-        'chore(vaes): add starter entrypoint',
-      );
+        await putRepoFile(
+          githubToken,
+          owner,
+          repo.name,
+          'tsconfig.json',
+          JSON.stringify(
+            {
+              compilerOptions: {
+                target: 'ES2022',
+                lib: ['dom', 'dom.iterable', 'esnext'],
+                allowJs: true,
+                skipLibCheck: true,
+                strict: true,
+                noEmit: true,
+                esModuleInterop: true,
+                module: 'esnext',
+                moduleResolution: 'bundler',
+                resolveJsonModule: true,
+                isolatedModules: true,
+                jsx: 'preserve',
+                incremental: true,
+                paths: { '@/*': ['./src/*'] },
+              },
+              include: ['**/*.ts', '**/*.tsx'],
+              exclude: ['node_modules'],
+            },
+            null,
+            2,
+          ) + '\n',
+          'chore(vaes): add Next.js/vinext tsconfig.json',
+        );
+      } else {
+        await putRepoFile(
+          githubToken,
+          owner,
+          repo.name,
+          'package.json',
+          JSON.stringify(
+            {
+              name: req.slug,
+              version: '0.1.0',
+              private: true,
+              scripts: {
+                build: 'tsc',
+                typecheck: 'tsc --noEmit',
+              },
+              devDependencies: {
+                typescript: '^5.7.0',
+                '@types/node': '^22.0.0',
+              },
+            },
+            null,
+            2,
+          ) + '\n',
+          'chore(vaes): add starter package.json',
+        );
+
+        await putRepoFile(
+          githubToken,
+          owner,
+          repo.name,
+          'tsconfig.json',
+          JSON.stringify(
+            {
+              compilerOptions: {
+                target: 'ES2022',
+                module: 'NodeNext',
+                moduleResolution: 'NodeNext',
+                outDir: 'dist',
+                rootDir: 'src',
+                strict: true,
+                skipLibCheck: true,
+              },
+              include: ['src/**/*'],
+            },
+            null,
+            2,
+          ) + '\n',
+          'chore(vaes): add starter tsconfig.json',
+        );
+
+        await putRepoFile(
+          githubToken,
+          owner,
+          repo.name,
+          'src/index.ts',
+          `export const project = '${req.slug}';\n`,
+          'chore(vaes): add starter entrypoint',
+        );
+      }
 
       const { data: insertedProject, error: projErr } = await supabase
         .from('vaes_projects')
@@ -202,3 +287,4 @@ export async function processQueuedProjectRequests(
     }
   }
 }
+

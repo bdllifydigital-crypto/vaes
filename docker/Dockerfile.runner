@@ -38,7 +38,7 @@ RUN mkdir -p /opt/vaes-template-cache && cd /opt/vaes-template-cache \
        @supabase/supabase-js @supabase/ssr \
        tailwindcss @tailwindcss/postcss postcss \
        typescript @types/node @types/react @types/react-dom \
-       lucide-react eslint eslint-config-next
+       lucide-react eslint eslint-config-next vinext vite
 
 WORKDIR /opt/vaes
 
@@ -62,5 +62,6 @@ ENV PORT=8080
 EXPOSE 8080
 
 CMD ["node", "runner/dist/index.js"]
+
 
 
