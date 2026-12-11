@@ -220,7 +220,7 @@ export function Chat({ user }: ChatProps) {
       } else {
         await supabase
           .from('vaes_threads')
-          .update({ updated_at: new Date().toISOString() })
+          .update({ mode, updated_at: new Date().toISOString() })
           .eq('id', threadId);
       }
 
@@ -568,6 +568,7 @@ export function Chat({ user }: ChatProps) {
     </div>
   );
 }
+
 
 
 
