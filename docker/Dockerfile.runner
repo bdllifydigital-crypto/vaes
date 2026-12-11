@@ -27,7 +27,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && rm -rf /var/lib/apt/lists/*
 
 # Install OpenCode CLI and Wrangler globally
-RUN npm install -g opencode wrangler
+RUN npm install -g opencode-ai wrangler
 
 # Persistent workspace volume for cloned target repos
 VOLUME ${VAES_WORKSPACE_ROOT}
@@ -35,13 +35,13 @@ WORKDIR /opt/vaes
 
 # Copy runner source
 COPY runner/package.json runner/package-lock.json* ./
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm install --no-audit --no-fund
 
 COPY runner/tsconfig.json ./runner/
 COPY runner/src ./runner/src/
 
 # Build the runner (TypeScript)
-RUN npx tsc -p runner/tsconfig.json
+RUN npx tsc -p runner/tsconfig.json && npm prune --omit=dev
 
 # Runner entrypoint expects .env at /opt/vaes/runner/.env
 ENV NODE_ENV=production
@@ -49,4 +49,4 @@ ENV PORT=8080
 
 EXPOSE 8080
 
-CMD ["node", "runner/dist/src/index.js"]
+CMD ["node", "runner/dist/index.js"]
