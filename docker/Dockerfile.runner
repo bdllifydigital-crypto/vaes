@@ -31,6 +31,15 @@ RUN npm install -g opencode-ai wrangler
 
 # Persistent workspace volume for cloned target repos
 VOLUME ${VAES_WORKSPACE_ROOT}
+RUN mkdir -p /opt/vaes-template-cache && cd /opt/vaes-template-cache \
+    && npm init -y \
+    && npm install --no-audit --no-fund \
+       next@15 react@19 react-dom@19 \
+       @supabase/supabase-js @supabase/ssr \
+       tailwindcss @tailwindcss/postcss postcss \
+       typescript @types/node @types/react @types/react-dom \
+       lucide-react eslint eslint-config-next
+
 WORKDIR /opt/vaes
 
 # Copy runner source
@@ -53,4 +62,5 @@ ENV PORT=8080
 EXPOSE 8080
 
 CMD ["node", "runner/dist/index.js"]
+
 

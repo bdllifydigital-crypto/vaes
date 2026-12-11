@@ -37,6 +37,15 @@ import { processQueuedProjectRequests } from './bootstrap.js';
 import { processPendingChatMessages } from './chat.js';
 
 
+function seedTemplateNodeModules(targetDir: string, onLog?: (line: string) => void): void {
+  const cacheModules = '/opt/vaes-template-cache/node_modules';
+  const targetModules = path.join(targetDir, 'node_modules');
+  if (existsSync(cacheModules) && !existsSync(targetModules) && existsSync(path.join(targetDir, 'package.json'))) {
+    onLog?.('[runner] Seeding pre-cached node_modules from /opt/vaes-template-cache...');
+    cpSync(cacheModules, targetModules, { recursive: true });
+  }
+}
+
 function ensureWorkforceAgents(targetDir: string): void {
   const srcAgents = path.resolve(process.cwd(), '..', '.opencode', 'agents');
   const destAgents = path.join(targetDir, '.opencode', 'agents');
@@ -697,6 +706,7 @@ async function main(): Promise<void> {
 }
 
 void main();
+
 
 
 
