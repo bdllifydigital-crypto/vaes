@@ -31,6 +31,7 @@ import {
   rmSync,
 } from 'node:fs';
 import { join, basename, extname } from 'node:path';
+import { processQueuedProjectRequests } from './bootstrap.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -660,6 +661,7 @@ async function main(): Promise<void> {
 
   while (running) {
     try {
+      await processQueuedProjectRequests(supabase, GITHUB_TOKEN);
       const runs = await fetchQueuedRuns();
       if (runs.length === 0) {
         await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
@@ -680,3 +682,4 @@ async function main(): Promise<void> {
 }
 
 void main();
+

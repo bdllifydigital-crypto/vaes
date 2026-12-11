@@ -12,6 +12,7 @@ import {
 import { DeployStatus } from './DeployStatus';
 import { CommitBadge } from './CommitBadge';
 import { LogDrawer } from './LogDrawer';
+import { NewProjectModal } from './NewProjectModal';
 
 interface ChatProps {
   user: { id: string; email?: string };
@@ -29,19 +30,18 @@ export function Chat({ user }: ChatProps) {
   const [activeRun, setActiveRun] = React.useState<VaesRun | null>(null);
   const [logs, setLogs] = React.useState<VaesRunLog[]>([]);
   const [logsOpen, setLogsOpen] = React.useState(false);
+  const [newProjectOpen, setNewProjectOpen] = React.useState(false);
   const [input, setInput] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const [statusError, setStatusError] = React.useState<string | null>(null);
   const bottomRef = React.useRef<HTMLDivElement | null>(null);
 
-  // Collapse sidebar by default on small mobile viewports
   React.useEffect(() => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setSidebarOpen(false);
     }
   }, []);
 
-  // Load managed repositories & user chat history
   const loadInitialData = React.useCallback(async () => {
     const [{ data: projData }, { data: threadData }] = await Promise.all([
       supabase.from('vaes_projects').select('*').order('name', { ascending: true }),
@@ -67,7 +67,6 @@ export function Chat({ user }: ChatProps) {
     loadInitialData();
   }, [loadInitialData]);
 
-  // Load messages and latest run when selecting a thread
   React.useEffect(() => {
     if (!activeThreadId) {
       setMessages([]);
@@ -108,23 +107,22 @@ export function Chat({ user }: ChatProps) {
     })();
   }, [activeThreadId, supabase]);
 
-  // Subscribe to Realtime updates on activeRun & vaes_run_logs
   React.useEffect(() => {
     if (!activeRun) return;
 
     const channel = supabase
-      .channel(un-)
+      .channel(`run-${activeRun.id}`)
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'vaes_runs', filter: id=eq. },
-        (payload) => {
+        { event: 'UPDATE', schema: 'public', table: 'vaes_runs', filter: `id=eq.${activeRun.id}` },
+        (payload: { new: unknown }) => {
           setActiveRun(payload.new as VaesRun);
         },
       )
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'vaes_run_logs', filter: un_id=eq. },
-        (payload) => {
+        { event: 'INSERT', schema: 'public', table: 'vaes_run_logs', filter: `run_id=eq.${activeRun.id}` },
+        (payload: { new: unknown }) => {
           setLogs((prev) => [...prev, payload.new as VaesRunLog]);
         },
       )
@@ -245,7 +243,6 @@ export function Chat({ user }: ChatProps) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#131314] text-[#e3e3e3]">
-      {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/60 md:hidden"
@@ -253,9 +250,10 @@ export function Chat({ user }: ChatProps) {
         />
       )}
 
-      {/* Left-hand Gemini-style History Sidebar */}
       <aside
-        className={ixed md:static inset-y-0 left-0 z-40 flex flex-col bg-[#1e1f20] border-r border-[#2f3033] transition-all duration-200 }
+        className={`fixed md:static inset-y-0 left-0 z-40 flex flex-col bg-[#1e1f20] border-r border-[#2f3033] transition-all duration-200 ${
+          sidebarOpen ? 'w-72 translate-x-0' : 'w-0 -translate-x-full md:w-0 md:overflow-hidden'
+        }`}
       >
         <div className="flex items-center justify-between px-4 pt-4 pb-2">
           <button
@@ -301,7 +299,11 @@ export function Chat({ user }: ChatProps) {
                           setSidebarOpen(false);
                         }
                       }}
-                      className={group flex items-center justify-between rounded-full px-3.5 py-2 text-sm cursor-pointer transition }
+                      className={`group flex items-center justify-between rounded-full px-3.5 py-2 text-sm cursor-pointer transition ${
+                        isActive
+                          ? 'bg-[#004a77] text-[#c2e7ff] font-medium'
+                          : 'text-[#c4c7c5] hover:bg-[#282a2c]'
+                      }`}
                     >
                       <span className="truncate pr-2">{t.title || 'Untitled session'}</span>
                       <button
@@ -332,9 +334,7 @@ export function Chat({ user }: ChatProps) {
         </div>
       </aside>
 
-      {/* Main Gemini-style Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
         <header className="flex items-center justify-between px-4 py-3 border-b border-[#1e1f20]">
           <div className="flex items-center gap-3">
             {!sidebarOpen && (
@@ -370,10 +370,17 @@ export function Chat({ user }: ChatProps) {
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={() => setNewProjectOpen(true)}
+              className="rounded-full bg-[#282a2c] hover:bg-[#333537] border border-[#3c4043] px-3 py-1.5 text-xs font-medium text-[#a8c7fa] transition"
+              title="Create and register a new GitHub repository"
+            >
+              + New
+            </button>
           </div>
         </header>
 
-        {/* Scrollable Conversation Area */}
         <main className="flex-1 overflow-y-auto px-4 py-6">
           <div className="max-w-3xl mx-auto space-y-6">
             {messages.length === 0 && !activeRun ? (
@@ -389,10 +396,14 @@ export function Chat({ user }: ChatProps) {
               messages.map((m) => (
                 <div
                   key={m.id}
-                  className={lex }
+                  className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={max-w-[85%] rounded-3xl px-5 py-3.5 text-sm leading-relaxed whitespace-pre-wrap }
+                    className={`max-w-[85%] rounded-3xl px-5 py-3.5 text-sm leading-relaxed whitespace-pre-wrap ${
+                      m.role === 'user'
+                        ? 'bg-[#282a2c] text-[#e3e3e3]'
+                        : 'bg-transparent text-[#e3e3e3] border border-[#2f3033]'
+                    }`}
                   >
                     {m.content}
                   </div>
@@ -448,7 +459,6 @@ export function Chat({ user }: ChatProps) {
           </div>
         </main>
 
-        {/* Bottom Gemini-style Pill Prompt Box */}
         <footer className="px-4 pb-5 pt-2">
           <form
             onSubmit={handleSend}
@@ -476,14 +486,22 @@ export function Chat({ user }: ChatProps) {
                 <button
                   type="button"
                   onClick={() => setMode('autonomous')}
-                  className={ounded-full px-3 py-1 text-xs font-medium transition }
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    mode === 'autonomous'
+                      ? 'bg-[#004a77] text-[#c2e7ff]'
+                      : 'text-[#9aa0a6] hover:text-[#e3e3e3]'
+                  }`}
                 >
                   Autonomous Run
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('chat')}
-                  className={ounded-full px-3 py-1 text-xs font-medium transition }
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    mode === 'chat'
+                      ? 'bg-[#004a77] text-[#c2e7ff]'
+                      : 'text-[#9aa0a6] hover:text-[#e3e3e3]'
+                  }`}
                 >
                   Chat
                 </button>
@@ -505,6 +523,18 @@ export function Chat({ user }: ChatProps) {
       </div>
 
       <LogDrawer logs={logs} open={logsOpen} onClose={() => setLogsOpen(false)} />
+
+      <NewProjectModal
+        open={newProjectOpen}
+        userId={user.id}
+        onClose={() => setNewProjectOpen(false)}
+        onCreated={async (newId) => {
+          await loadInitialData();
+          setSelectedProjectId(newId);
+        }}
+      />
     </div>
   );
 }
+
+
