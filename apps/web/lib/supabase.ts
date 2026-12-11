@@ -1,34 +1,15 @@
-import { createBrowserClient, isBrowser, createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { createBrowserClient } from '@supabase/ssr';
 
-export async function createClient() {
-  if (isBrowser()) {
-    return createBrowserClient(
+let client: ReturnType<typeof createBrowserClient> | null = null;
+
+export function getSupabaseBrowserClient() {
+  if (!client) {
+    client = createBrowserClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     );
   }
-  const cookieStore = await cookies();
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options),
-            );
-          } catch {
-            // The `setAll` method was called from a Server Component.
-          }
-        },
-      },
-    },
-  );
+  return client;
 }
 
 export interface VaesProject {
@@ -44,7 +25,7 @@ export interface VaesProject {
 
 export interface VaesThread {
   id: string;
-  project_id: string;
+  project_id: string | null;
   user_id: string;
   title: string | null;
   mode: 'chat' | 'autonomous';

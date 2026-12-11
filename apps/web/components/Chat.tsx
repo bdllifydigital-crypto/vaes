@@ -1,154 +1,508 @@
 'use client';
 
 import React from 'react';
+import {
+  getSupabaseBrowserClient,
+  VaesProject,
+  VaesThread,
+  VaesMessage,
+  VaesRun,
+  VaesRunLog,
+} from '../lib/supabase';
 import { DeployStatus } from './DeployStatus';
 import { CommitBadge } from './CommitBadge';
-import { RepoPicker } from './RepoPicker';
-import { ModeSwitch } from './ModeSwitch';
-import { ChatComposer } from './ChatComposer';
 import { LogDrawer } from './LogDrawer';
 
-type VaesProject = { id: string; slug: string; name: string };
-type VaesMessage = {
-  id: string;
-  role: 'user' | 'assistant' | 'system';
-  content: string;
-  created_at: string;
-};
-type VaesRun = {
-  id: string;
-  status: string;
-  commit_hash: string | null;
-  deploy_url: string | null;
-  error_summary: string | null;
-  created_at: string;
-};
+interface ChatProps {
+  user: { id: string; email?: string };
+}
 
-export function Chat() {
+export function Chat({ user }: ChatProps) {
+  const supabase = React.useMemo(() => getSupabaseBrowserClient(), []);
+  const [sidebarOpen, setSidebarOpen] = React.useState(true);
   const [projects, setProjects] = React.useState<VaesProject[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = React.useState<string | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = React.useState<string>('');
+  const [threads, setThreads] = React.useState<VaesThread[]>([]);
+  const [activeThreadId, setActiveThreadId] = React.useState<string | null>(null);
   const [mode, setMode] = React.useState<'chat' | 'autonomous'>('autonomous');
   const [messages, setMessages] = React.useState<VaesMessage[]>([]);
-  const [run, setRun] = React.useState<VaesRun | null>(null);
-  const [logs, setLogs] = React.useState<{ stream: string; chunk: string; created_at: string }[]>([]);
+  const [activeRun, setActiveRun] = React.useState<VaesRun | null>(null);
+  const [logs, setLogs] = React.useState<VaesRunLog[]>([]);
   const [logsOpen, setLogsOpen] = React.useState(false);
   const [input, setInput] = React.useState('');
   const [sending, setSending] = React.useState(false);
+  const [statusError, setStatusError] = React.useState<string | null>(null);
+  const bottomRef = React.useRef<HTMLDivElement | null>(null);
 
+  // Collapse sidebar by default on small mobile viewports
   React.useEffect(() => {
-    setProjects([
-      { id: '1', slug: 'vellu-ai-agency', name: 'Vellu AI Agency' },
-      { id: '2', slug: 'biza-pro', name: 'Biza Pro' },
-    ]);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
   }, []);
 
-  const handleSend = (message: string) => {
-    setInput('');
-    setSending(true);
-    const userMsg: VaesMessage = {
-      id: `msg-${Date.now()}`,
-      role: 'user',
-      content: message,
-      created_at: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, userMsg]);
+  // Load managed repositories & user chat history
+  const loadInitialData = React.useCallback(async () => {
+    const [{ data: projData }, { data: threadData }] = await Promise.all([
+      supabase.from('vaes_projects').select('*').order('name', { ascending: true }),
+      supabase
+        .from('vaes_threads')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('updated_at', { ascending: false }),
+    ]);
 
-    if (mode === 'autonomous') {
-      setRun({
-        id: `run-${Date.now()}`,
-        status: 'queued',
-        commit_hash: null,
-        deploy_url: null,
-        error_summary: null,
-        created_at: new Date().toISOString(),
-      });
-      // Simulate live log streaming
-      const streams: Array<'stdout' | 'stderr' | 'agent' | 'gate'> = ['agent', 'stdout', 'gate'];
-      let i = 0;
-      const timer = setInterval(() => {
-        setLogs((prev) => [
-          ...prev,
-          { stream: streams[i % streams.length], chunk: `Processing step ${i + 1}...\n`, created_at: new Date().toISOString() },
-        ]);
-        i += 1;
-        if (i >= 6) {
-          clearInterval(timer);
-          setRun((prev) => (prev ? { ...prev, status: 'completed', commit_hash: 'a1b2c3d' } : prev));
-          setSending(false);
-        }
-      }, 800);
-    } else {
-      setMessages((prev) => [
-        ...prev,
-        { id: `msg-${Date.now() + 1}`, role: 'assistant', content: `Received: "${message}" (chat mode — echo placeholder)`, created_at: new Date().toISOString() },
+    if (projData) {
+      setProjects(projData as VaesProject[]);
+      if (projData.length > 0 && !selectedProjectId) {
+        setSelectedProjectId(projData[0].id);
+      }
+    }
+    if (threadData) {
+      setThreads(threadData as VaesThread[]);
+    }
+  }, [supabase, user.id, selectedProjectId]);
+
+  React.useEffect(() => {
+    loadInitialData();
+  }, [loadInitialData]);
+
+  // Load messages and latest run when selecting a thread
+  React.useEffect(() => {
+    if (!activeThreadId) {
+      setMessages([]);
+      setActiveRun(null);
+      setLogs([]);
+      return;
+    }
+
+    (async () => {
+      const [{ data: msgData }, { data: runData }] = await Promise.all([
+        supabase
+          .from('vaes_messages')
+          .select('*')
+          .eq('thread_id', activeThreadId)
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('vaes_runs')
+          .select('*')
+          .eq('thread_id', activeThreadId)
+          .order('created_at', { ascending: false })
+          .limit(1),
       ]);
+
+      if (msgData) setMessages(msgData as VaesMessage[]);
+      const latestRun = runData && runData.length > 0 ? (runData[0] as VaesRun) : null;
+      setActiveRun(latestRun);
+
+      if (latestRun) {
+        const { data: logData } = await supabase
+          .from('vaes_run_logs')
+          .select('*')
+          .eq('run_id', latestRun.id)
+          .order('id', { ascending: true });
+        if (logData) setLogs(logData as VaesRunLog[]);
+      } else {
+        setLogs([]);
+      }
+    })();
+  }, [activeThreadId, supabase]);
+
+  // Subscribe to Realtime updates on activeRun & vaes_run_logs
+  React.useEffect(() => {
+    if (!activeRun) return;
+
+    const channel = supabase
+      .channel(un-)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'vaes_runs', filter: id=eq. },
+        (payload) => {
+          setActiveRun(payload.new as VaesRun);
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'vaes_run_logs', filter: un_id=eq. },
+        (payload) => {
+          setLogs((prev) => [...prev, payload.new as VaesRunLog]);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [activeRun, supabase]);
+
+  React.useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, activeRun]);
+
+  const handleNewChat = () => {
+    setActiveThreadId(null);
+    setMessages([]);
+    setActiveRun(null);
+    setLogs([]);
+    setStatusError(null);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
+  };
+
+  const handleDeleteThread = async (e: React.MouseEvent, threadId: string) => {
+    e.stopPropagation();
+    await supabase.from('vaes_threads').delete().eq('id', threadId);
+    setThreads((prev) => prev.filter((t) => t.id !== threadId));
+    if (activeThreadId === threadId) {
+      handleNewChat();
+    }
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const prompt = input.trim();
+    if (!prompt || sending) return;
+
+    if (mode === 'autonomous' && !selectedProjectId) {
+      setStatusError('Select or register a target repository in vaes_projects first.');
+      return;
+    }
+
+    setStatusError(null);
+    setSending(true);
+    setInput('');
+
+    try {
+      let threadId = activeThreadId;
+
+      if (!threadId) {
+        const { data: newThread, error: threadErr } = await supabase
+          .from('vaes_threads')
+          .insert({
+            user_id: user.id,
+            project_id: selectedProjectId || null,
+            title: prompt.slice(0, 60),
+            mode,
+          })
+          .select()
+          .single();
+
+        if (threadErr || !newThread) throw new Error(threadErr?.message || 'Failed to create thread');
+        threadId = newThread.id;
+        setActiveThreadId(threadId);
+        setThreads((prev) => [newThread as VaesThread, ...prev]);
+      } else {
+        await supabase
+          .from('vaes_threads')
+          .update({ updated_at: new Date().toISOString() })
+          .eq('id', threadId);
+      }
+
+      let runId: string | null = null;
+
+      if (mode === 'autonomous') {
+        const { data: createdRun, error: runErr } = await supabase
+          .from('vaes_runs')
+          .insert({
+            thread_id: threadId,
+            project_id: selectedProjectId,
+            status: 'queued',
+            prompt,
+          })
+          .select()
+          .single();
+
+        if (runErr || !createdRun) throw new Error(runErr?.message || 'Failed to queue run');
+        runId = createdRun.id;
+        setActiveRun(createdRun as VaesRun);
+        setLogs([]);
+      }
+
+      const { data: insertedMsg, error: msgErr } = await supabase
+        .from('vaes_messages')
+        .insert({
+          thread_id: threadId,
+          role: 'user',
+          content: prompt,
+          run_id: runId,
+        })
+        .select()
+        .single();
+
+      if (msgErr || !insertedMsg) throw new Error(msgErr?.message || 'Failed to save message');
+      setMessages((prev) => [...prev, insertedMsg as VaesMessage]);
+    } catch (err: any) {
+      setStatusError(err?.message || 'Unexpected error dispatching request.');
+    } finally {
       setSending(false);
     }
   };
 
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+  };
+
   return (
-    <div className="min-h-screen flex flex-col border border-slate-200 bg-white">
-      <header className="border-b border-slate-200 bg-slate-50 px-4 py-3">
-        <div className="max-w-md mx-auto flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <div className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <span className="font-semibold text-slate-900">VAES Control Plane</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <ModeSwitch mode={mode} onChange={setMode} />
-          </div>
+    <div className="flex h-screen overflow-hidden bg-[#131314] text-[#e3e3e3]">
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Left-hand Gemini-style History Sidebar */}
+      <aside
+        className={ixed md:static inset-y-0 left-0 z-40 flex flex-col bg-[#1e1f20] border-r border-[#2f3033] transition-all duration-200 }
+      >
+        <div className="flex items-center justify-between px-4 pt-4 pb-2">
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="rounded-full p-2 text-[#c4c7c5] hover:bg-[#2f3033]"
+            title="Collapse sidebar"
+          >
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <span className="text-xs font-medium tracking-wider uppercase text-[#9aa0a6]">VAES</span>
         </div>
-      </header>
 
-      <main className="flex-1 max-w-md mx-auto overflow-y-auto p-4 sm:px-6">
-        <RepoPicker projects={projects} value={selectedProjectId} onChange={setSelectedProjectId} />
+        <div className="px-3 py-2">
+          <button
+            onClick={handleNewChat}
+            className="flex items-center gap-3 w-full rounded-full bg-[#282a2c] hover:bg-[#333537] px-4 py-2.5 text-sm font-medium text-[#e3e3e3] transition"
+          >
+            <svg className="h-4 w-4 text-[#a8c7fa]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            New chat
+          </button>
+        </div>
 
-        <div className="mt-4 space-y-3">
-          {messages.map((m) => (
-            <div key={m.id} className={`max-w-full rounded-lg p-3 ${
-              m.role === 'user'
-                ? 'ml-auto bg-indigo-600 text-white'
-                : m.role === 'system'
-                ? 'bg-slate-100 text-slate-500'
-                : 'bg-white border border-slate-200 text-slate-800'
-            }`}>
-              {m.content}
-            </div>
-          ))}
-          {run && (
-            <div className="ml-auto max-w-full rounded-lg p-3 bg-indigo-50 text-indigo-800 text-sm">
-              Autonomous run {run.id.slice(0, 8)} — {run.status}
-            </div>
+        <div className="flex-1 overflow-y-auto px-3 py-2">
+          <div className="px-3 py-1.5 text-xs font-medium text-[#9aa0a6]">Recent</div>
+          {threads.length === 0 ? (
+            <p className="px-3 py-4 text-xs text-[#757575]">No runs or chats yet.</p>
+          ) : (
+            <ul className="space-y-1">
+              {threads.map((t) => {
+                const isActive = t.id === activeThreadId;
+                return (
+                  <li key={t.id}>
+                    <div
+                      onClick={() => {
+                        setActiveThreadId(t.id);
+                        if (t.project_id) setSelectedProjectId(t.project_id);
+                        setMode(t.mode);
+                        if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                          setSidebarOpen(false);
+                        }
+                      }}
+                      className={group flex items-center justify-between rounded-full px-3.5 py-2 text-sm cursor-pointer transition }
+                    >
+                      <span className="truncate pr-2">{t.title || 'Untitled session'}</span>
+                      <button
+                        onClick={(e) => handleDeleteThread(e, t.id)}
+                        className="opacity-0 group-hover:opacity-100 text-[#9aa0a6] hover:text-rose-300 p-1 rounded-full"
+                        title="Delete chat"
+                      >
+                        <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
 
-        {run && (
-          <div className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-slate-900">Run status</h3>
-              <DeployStatus status={run.status as any} />
-            </div>
-            <div className="flex items-center gap-3 text-xs text-slate-500">
-              {run.commit_hash && <CommitBadge commitHash={run.commit_hash} />}
-              {run.deploy_url && (
-                <a href={run.deploy_url} target="_blank" rel="noopener noreferrer" className="underline">Deploy URL</a>
-              )}
-              {run.error_summary && (
-                <span className="text-rose-600">{run.error_summary}</span>
-              )}
-            </div>
-            <button
-              onClick={() => setLogsOpen(true)}
-              className="mt-3 inline-flex items-center gap-1 text-sm text-indigo-600 underline-offset-2 hover:underline"
-            >
-              View live logs
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17l5-5-5-5M20 7l-7 7" /></svg>
-            </button>
-          </div>
-        )}
-      </main>
+        <div className="border-t border-[#2f3033] p-3 flex items-center justify-between text-xs text-[#9aa0a6]">
+          <span className="truncate max-w-[165px]">{user.email}</span>
+          <button
+            onClick={handleSignOut}
+            className="rounded-full px-2.5 py-1 text-[#c4c7c5] hover:bg-[#2f3033] hover:text-white transition"
+          >
+            Sign out
+          </button>
+        </div>
+      </aside>
 
-      <ChatComposer onSend={handleSend} disabled={sending} />
+      {/* Main Gemini-style Workspace */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar */}
+        <header className="flex items-center justify-between px-4 py-3 border-b border-[#1e1f20]">
+          <div className="flex items-center gap-3">
+            {!sidebarOpen && (
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className="rounded-full p-2 text-[#c4c7c5] hover:bg-[#1e1f20]"
+                title="Open chat history"
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+            )}
+            <div className="flex items-center gap-2">
+              <span className="text-lg font-medium text-[#e3e3e3]">VAES</span>
+              <span className="rounded-full bg-[#1e1f20] border border-[#2f3033] px-2.5 py-0.5 text-[11px] text-[#a8c7fa]">
+                Qwen 2.5 Coder 32B
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              value={selectedProjectId}
+              onChange={(e) => setSelectedProjectId(e.target.value)}
+              className="rounded-full bg-[#1e1f20] border border-[#2f3033] px-3.5 py-1.5 text-xs text-[#e3e3e3] focus:outline-none focus:border-[#a8c7fa]"
+              aria-label="Target repository"
+            >
+              <option value="">Select repository…</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.slug})
+                </option>
+              ))}
+            </select>
+          </div>
+        </header>
+
+        {/* Scrollable Conversation Area */}
+        <main className="flex-1 overflow-y-auto px-4 py-6">
+          <div className="max-w-3xl mx-auto space-y-6">
+            {messages.length === 0 && !activeRun ? (
+              <div className="pt-16 pb-8 text-center md:text-left">
+                <h1 className="text-3xl md:text-4xl font-medium bg-gradient-to-r from-[#4285f4] via-[#9b72cb] to-[#d96570] bg-clip-text text-transparent">
+                  Hello, Bradley
+                </h1>
+                <p className="mt-2 text-xl md:text-2xl text-[#5f6368] font-normal">
+                  What would you like to build or deploy today?
+                </p>
+              </div>
+            ) : (
+              messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={lex }
+                >
+                  <div
+                    className={max-w-[85%] rounded-3xl px-5 py-3.5 text-sm leading-relaxed whitespace-pre-wrap }
+                  >
+                    {m.content}
+                  </div>
+                </div>
+              ))
+            )}
+
+            {activeRun && (
+              <div className="rounded-2xl border border-[#2f3033] bg-[#1e1f20] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-mono text-[#9aa0a6]">
+                      Run #{activeRun.id.slice(0, 8)}
+                    </span>
+                    <DeployStatus status={activeRun.status as any} />
+                  </div>
+                  <button
+                    onClick={() => setLogsOpen(true)}
+                    className="rounded-full bg-[#282a2c] hover:bg-[#333537] px-3 py-1 text-xs font-medium text-[#a8c7fa] transition"
+                  >
+                    Live logs ({logs.length})
+                  </button>
+                </div>
+
+                {(activeRun.commit_hash || activeRun.deploy_url || activeRun.error_summary) && (
+                  <div className="mt-3 pt-3 border-t border-[#2f3033] flex flex-wrap items-center gap-3 text-xs">
+                    {activeRun.commit_hash && <CommitBadge commitHash={activeRun.commit_hash} />}
+                    {activeRun.deploy_url && (
+                      <a
+                        href={activeRun.deploy_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#a8c7fa] hover:underline"
+                      >
+                        {activeRun.deploy_url}
+                      </a>
+                    )}
+                    {activeRun.error_summary && (
+                      <span className="text-rose-300">{activeRun.error_summary}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {statusError && (
+              <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-xs text-rose-300">
+                {statusError}
+              </div>
+            )}
+
+            <div ref={bottomRef} />
+          </div>
+        </main>
+
+        {/* Bottom Gemini-style Pill Prompt Box */}
+        <footer className="px-4 pb-5 pt-2">
+          <form
+            onSubmit={handleSend}
+            className="max-w-3xl mx-auto rounded-3xl bg-[#1e1f20] border border-[#2f3033] focus-within:border-[#4c4f54] px-4 py-3 shadow-lg"
+          >
+            <textarea
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend(e);
+                }
+              }}
+              placeholder={
+                mode === 'autonomous'
+                  ? 'Describe an engineering task for VAES to code, test, and push…'
+                  : 'Ask VAES a question…'
+              }
+              className="w-full resize-none bg-transparent text-sm text-[#e3e3e3] placeholder-[#9aa0a6] focus:outline-none"
+            />
+            <div className="mt-2 flex items-center justify-between">
+              <div className="inline-flex rounded-full bg-[#131314] p-0.5 border border-[#2f3033]">
+                <button
+                  type="button"
+                  onClick={() => setMode('autonomous')}
+                  className={ounded-full px-3 py-1 text-xs font-medium transition }
+                >
+                  Autonomous Run
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('chat')}
+                  className={ounded-full px-3 py-1 text-xs font-medium transition }
+                >
+                  Chat
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={sending || !input.trim()}
+                className="rounded-full bg-[#a8c7fa] p-2 text-[#062e6f] hover:bg-[#d3e3fd] disabled:opacity-40 transition"
+                aria-label="Send prompt"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+          </form>
+        </footer>
+      </div>
 
       <LogDrawer logs={logs} open={logsOpen} onClose={() => setLogsOpen(false)} />
     </div>

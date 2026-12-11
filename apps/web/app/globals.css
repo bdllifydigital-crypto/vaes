@@ -1,18 +1,8 @@
 @import "tailwindcss";
 
-html {
+html, body {
+  height: 100%;
+  background-color: #131314;
+  color: #e3e3e3;
   -webkit-tap-highlight-color: transparent;
 }
-body {
-  overscroll-behavior: none;
-.log-drawer {
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 #f1f5f9;
-.log-drawer::-webkit-scrollbar {
-  width: 6px;
-.log-drawer::-webkit-scrollbar-track {
-  background: #f1f5f9;
-.log-drawer::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;

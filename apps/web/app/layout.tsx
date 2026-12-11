@@ -1,14 +1,30 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'VAES Control Plane',
-  description: 'VAES autonomous engineering control plane — mobile PWA chat & run monitor',
+  title: 'VAES — Control Plane',
+  description: 'Private Autonomous Engineering Control Plane',
   manifest: '/manifest.json',
-  themeColor: '#0f172a',
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+    googleBot: {
+      index: false,
+      follow: false,
+      noarchive: true,
+      nosnippet: true,
+    },
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#131314',
 };
 
 export default function RootLayout({
@@ -17,16 +33,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="theme-color" content="#0f172a" />
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="icon" href="/favicon.ico" />
-      </head>
-      <body className={`${inter.className} bg-slate-50 text-slate-900`}>
+    <html lang="en" className="dark">
+      <body className={${inter.className} bg-[#131314] text-[#e3e3e3] antialiased}>
         {children}
       </body>
     </html>
