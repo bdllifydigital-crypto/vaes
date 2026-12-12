@@ -625,19 +625,7 @@ async function processRun(run: RunRecord & { project: ProjectRecord }): Promise<
 
     await appendLog(runId, 'agent', `[run] installing (offline cache): ${effectiveCmd}\n`);
     const [bin, ...rest] = effectiveCmd.split(/\s+/);
-    const installResult = await runCommand(
-      bin,
-      rest,
-      dir,
-      (line) => {
-        void appendLog(runId, 'agent', `${line}\n`);
-      },
-      5 * 60 * 1000,
-      async () => {
-        const { data } = await supabase.from('vaes_runs').select('status').eq('id', runId).single();
-        return data?.status === 'cancelled';
-      },
-    );
+    const installResult = await runCommand(bin, rest, dir, runId);
 
     if (!installResult.ok) {
       const missingMatch = installResult.output.match(/ENOTCACHED[^\r\n]*/g)?.join(' | ');
