@@ -41,3 +41,9 @@ Owner / Engineering Director: Bradley
 6. **Gate 6 — Independent Review**: `independent-reviewer` performs read-only verification and issues PASS/FAIL findings.
 7. **Gate 7 — Chief of Staff Consolidation**: `vaes-chief-of-staff` updates `.vaes/memory/` and writes the final report.
 8. **Gate 8 — Owner Approval**: Bradley approves any merge to `main`, production migration, or production deployment.
+
+## Pre-Installed Compute Dependency Policy
+- **Mandatory Reuse:** All agents MUST use the pre-installed compute dependencies (
+ext, eact, eact-dom, inext, ite, @supabase/supabase-js, @supabase/ssr, 	ailwindcss, @tailwindcss/postcss, postcss, 	ypescript, lucide-react, and native etch) rather than adding new third-party npm packages.
+- **No Unapproved Downloads:** The runner enforces 
+pm install --offline against /opt/vaes-template-cache. Do NOT introduce new dependencies in package.json unless strictly unavoidable and explicitly flagged to the Owner.

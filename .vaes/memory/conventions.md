@@ -44,3 +44,9 @@
 8. No secrets in browser
 9. Validate external inputs
 10. Database changes must be migration-based and reversible where practical
+
+## Pre-Installed Compute Dependency Policy
+- **Mandatory Reuse:** All agents MUST use the pre-installed compute dependencies (
+ext, eact, eact-dom, inext, ite, @supabase/supabase-js, @supabase/ssr, 	ailwindcss, @tailwindcss/postcss, postcss, 	ypescript, lucide-react, and native etch) rather than adding new third-party npm packages.
+- **No Unapproved Downloads:** The runner enforces 
+pm install --offline against /opt/vaes-template-cache. Do NOT introduce new dependencies in package.json unless strictly unavoidable and explicitly flagged to the Owner.
