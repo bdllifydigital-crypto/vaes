@@ -612,13 +612,38 @@ async function processRun(run: RunRecord & { project: ProjectRecord }): Promise<
 
   await setRunStatus(runId, 'coding');
 
-  // Install dependencies
+  // Install dependencies using pre-cached compute modules + strict offline check
   if (config.installCommand) {
-    await appendLog(runId, 'agent', `[run] installing: ${config.installCommand}\n`);
-    const [bin, ...rest] = config.installCommand.split(/\s+/);
-    const installResult = runCommandSync(bin, rest, dir);
+    seedTemplateNodeModules(dir, (line) => {
+      void appendLog(runId, 'agent', `${line}\n`);
+    });
+
+    const isNpmInstall = config.installCommand.trim().startsWith('npm install');
+    const effectiveCmd = isNpmInstall
+      ? 'npm install --offline --no-audit --no-fund'
+      : config.installCommand;
+
+    await appendLog(runId, 'agent', `[run] installing (offline cache): ${effectiveCmd}\n`);
+    const [bin, ...rest] = effectiveCmd.split(/\s+/);
+    const installResult = await runCommand(
+      bin,
+      rest,
+      dir,
+      (line) => {
+        void appendLog(runId, 'agent', `${line}\n`);
+      },
+      5 * 60 * 1000,
+      async () => {
+        const { data } = await supabase.from('vaes_runs').select('status').eq('id', runId).single();
+        return data?.status === 'cancelled';
+      },
+    );
+
     if (!installResult.ok) {
-      const message = `install failed: ${installResult.stderr}`;
+      const missingMatch = installResult.output.match(/ENOTCACHED[^\r\n]*/g)?.join(' | ');
+      const message = missingMatch
+        ? `NOTIFICATION: Uncached dependency requires download (${missingMatch})`
+        : `install failed: ${installResult.output.slice(-800)}`;
       await appendLog(runId, 'stderr', `[run] ${message}\n`);
       await setRunStatus(runId, 'failed', { error_summary: message, finished_at: new Date().toISOString() });
       return;
